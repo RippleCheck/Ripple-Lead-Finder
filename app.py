@@ -30,6 +30,22 @@ CONFIG_PATH = os.path.join(HERE, "config.json")
 
 app = Flask(__name__, static_folder=None)
 
+_LOCAL_HOSTS = {"127.0.0.1", "localhost", "[::1]"}
+
+
+@app.before_request
+def _local_only():
+    """Reject DNS-rebinding hosts and cross-site writes from other web pages."""
+    host = (request.host or "").rsplit(":", 1)[0].lower()
+    if host not in _LOCAL_HOSTS:
+        return jsonify({"error": "forbidden host"}), 403
+    if request.method not in ("GET", "HEAD", "OPTIONS"):
+        origin = request.headers.get("Origin")
+        if origin and origin.rstrip("/") != request.host_url.rstrip("/"):
+            return jsonify({"error": "cross-origin request blocked"}), 403
+        if request.method == "POST" and not request.is_json:
+            return jsonify({"error": "expected application/json"}), 415
+
 
 # ─────────────────────────── settings (no terminal needed) ────────────────────
 
